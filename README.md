@@ -1,127 +1,239 @@
-## Android6.0------权限申请管理（单个权限和多个权限申请） 
-<p>Android开发时，到6.0系统上之后，有的权限就得申请才能用了。</p> 
-<p>Android将权限分为<strong>正常权限 和 危险权限</strong></p> 
-<p>Android系统权限分为几个保护级别。需要了解的两个最重要保护级别是&nbsp;正常权限&nbsp;和&nbsp;危险权限:</p> 
-<p>（1）正常权限:</p> 
-<p>涵盖应用需要访问其沙盒外部数据或资源，但对用户隐私或其他应用操作风险很小的区域。</p> 
-<p>这些权限在应用安装时授予，运行时不再询问用户。例如: 网络访问、WIFI状态、音量设置等。</p> 
-<p>（2）危险权限:</p> 
-<p>涵盖应用需要涉及用户隐私信息的数据或资源，或者可能对用户存储的数据或其他应用的操作产生影响的区域。</p> 
-<p>例如: 读取通讯录、读写存储器数据、获取用户位置等。如果应用声明需要这些危险权限，则必须在运行时明确告诉用户，让用户手动授予。</p> 
-<p>&nbsp;</p> 
-<p>权限相关知识，权限表请看博客： <a href="http://www.cnblogs.com/zhangqie/p/7562736.html" target="_blank" rel="nofollow">Android6.0------权限管理</a></p> 
-<p>前提：APP运行在<code>Android 6.0 (API level 23)</code>或者更高级别的设备中，而且<code>targetSdkVersion&gt;=23</code>时，系统将会自动采用动态权限管理策略，</p> 
-<p>先来看看效果图：（<strong>注：如果未授权就点击打电话或拍照就会直接闪退，由此6.0必须手动授权，开发时如果未授权，可以判断并提示用户从新授权</strong>）</p> 
-<p>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; <img alt="" src="http://images2017.cnblogs.com/blog/1041439/201709/1041439-20170920175504134-409478576.gif" width="500"></p> 
-<p>&nbsp;</p> 
-<p>上图：</p> 
-<p>1：单个授权,电话授权。</p> 
-<p>2：有电话，SD卡，拍照授权三个一起授权</p> 
-<p>&nbsp;</p> 
-<p>案例代码：</p> 
-<pre><code class="language-java">public class MainActivity extends AppCompatActivity implements View.OnClickListener{
+# RequestPermission
 
-    private static final int MY_PERMISSIONS_REQUEST_CALL_PHONE = 1;
-    private static final int MY_PERMISSIONS_REQUEST_CALL_CAMERA = 2;
+> 面向 **Android 6.0 (API 23) ~ Android 16+ (API 36+)** 主流原生设备的轻量级 **Kotlin** 动态权限兼容管理框架与示例工程。
 
+本项目已完成从早期 2018 年 Java + `compileSdk 26` 原型到现代 **纯 Kotlin + Gradle 9.1 / AGP 9.0.1 + Jetpack Activity Result API + Android 16 (API 36)** 架构的全面重构，解决了跨代 Android 权限模型演进、分区存储、Android 14+ 部分媒体授权、AppOps 双重校验、Edge-to-Edge 沉浸式适配及安全 Intent 调用等全部核心兼容性问题。
 
-    String[] permissions = new String[]{
-            Manifest.permission.CAMERA,
-            Manifest.permission.WRITE_EXTERNAL_STORAGE,
-            Manifest.permission.CALL_PHONE
-    };
-    // 声明一个集合，在后面的代码中用来存储用户拒绝授权的权
-    List&lt;String&gt; mPermissionList = new ArrayList&lt;&gt;();
+---
 
+## 1. Android 市场占有量分析与 SDK 兼容策略（2026）
 
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_main);
-        initView();
+结合 2026 年全球 Android 系统版本分布与 Google Play 生态基线：
+
+| Android 版本 | API Level | 约占市场份额 | 关键权限与系统行为演进 |
+| :--- | :---: | :---: | :--- |
+| **Android 17** | 37 | ~1% | 早期推送阶段，前向兼容 |
+| **Android 16** | 36 | **~25%–38%** | 主力版本；强制 Edge-to-Edge、`AppOpsManager.checkOpNoThrow(..., attributionTag)` |
+| **Android 15** | 35 | ~15%–16% | 强化 Edge-to-Edge 与 Intent 安全限制 |
+| **Android 14** | 34 | ~15% | 新增部分照片/视频选择权限 `READ_MEDIA_VISUAL_USER_SELECTED` |
+| **Android 13** | 33 | ~12% | 废弃 `READ/WRITE_EXTERNAL_STORAGE` 媒体授权，拆分为 `READ_MEDIA_IMAGES/VIDEO/AUDIO`，新增 `POST_NOTIFICATIONS` |
+| **Android 12 / 12L** | 31–32 | ~10% | 强制声明 `android:exported` |
+| **Android 11** | 30 | ~10% | 单次授权、连续两次拒绝即永久拒绝、强制 `<queries>` 包可见性 |
+| **Android 10** | 29 | ~5.7% | 引入分区存储（Scoped Storage）、`AppOpsManager.unsafeCheckOpNoThrow` |
+| **Android 9** | 28 | ~3.1% | 传统外部存储最后一代 |
+| **Android 6–8.1** | 23–27 | < 2% | 动态运行时权限起始基线（Android 6.0）、Android 7.0 引入 `FileProvider` |
+
+### 本项目 SDK 与构建矩阵
+
+- **`minSdk = 23` (Android 6.0)**：覆盖动态运行时权限全生命周期，兼容全球 **>99.5%** 在网主流 Android 原生设备。
+- **`compileSdk = 36` / `targetSdk = 36` (Android 16)**：完全对齐 2026 年最新 Android 16 规范。
+- **工具链**：Gradle `9.1.0` + AGP `9.0.1`（内置 Kotlin 2.2）+ Version Catalog (`gradle/libs.versions.toml`) + JVM 17 字节码目标。
+
+---
+
+## 2. 整体实现架构
+
+项目采用 **高内聚、单向依赖的分层架构**，将业务演示层、权限协调层、跨版本策略解析层、纯函数结果评估层与底层权限探针彻底解耦：
+
+```mermaid
+flowchart TD
+    subgraph UI["示例业务层 (com.jack.jurisdiction)"]
+        Main["MainActivity\nEdge-to-Edge · 实时状态看板\nFileProvider 拍照 · 安全拨号"]
+    end
+
+    subgraph Core["权限兼容核心引擎 (com.jack.compat)"]
+        Manager["PermissionManager\n基于 ActivityResultContracts\n权限调度 · 预检过滤 · 设置页跳转"]
+        Resolver["PermissionCompatResolver\n跨版本策略映射 (API 23~36+)\n去重保序 · 媒体/存储/通知适配"]
+        Evaluator["PermissionResultEvaluator\n纯函数状态机\n中断防护 · 部分授权折叠 · 永久拒绝判定"]
+        Checker["PermissionChecker\nPackageManager + AppOps 双重检测\nPermissionProbe 依赖倒置"]
+        AppOps["AppOpsCompat\n三代只读 AppOps 检测\nAPI 23-28 / 29-35 / 36+"]
+        Model["PermissionState & PermissionResult\n统一权限状态与结果模型"]
+    end
+
+    subgraph OS["Android Framework / Jetpack"]
+        ARA["Activity Result API\nRequestMultiplePermissions / TakePicture"]
+        PM["PackageManager & AppOpsManager"]
+        FP["FileProvider & System Settings"]
+    end
+
+    Main --> Manager
+    Main --> Checker
+    Main --> Resolver
+    Main --> FP
+    Manager --> Resolver
+    Manager --> Checker
+    Manager --> Evaluator
+    Manager --> ARA
+    Manager --> FP
+    Checker --> Resolver
+    Checker --> AppOps
+    Checker --> PM
+    AppOps --> PM
+    Evaluator --> Model
+    Checker --> Model
+```
+
+### 权限请求与结果评估时序
+
+```mermaid
+sequenceDiagram
+    participant App as MainActivity
+    participant Mgr as PermissionManager
+    participant Res as PermissionCompatResolver
+    participant Chk as PermissionChecker
+    participant Sys as Android System (ActivityResult)
+    participant Eval as PermissionResultEvaluator
+
+    App->>Mgr: request(permissions)
+    Mgr->>Res: resolveForRequest(permissions, sdkInt)
+    Res-->>Mgr: 适配当前 API 的权限列表
+    Mgr->>Chk: checkRawPermission(each)
+    Chk-->>Mgr: 过滤已完整 GRANTED 项 (preGranted)
+
+    alt 全部已完整授予
+        Mgr-->>App: 直接回调 PermissionResult(isAllGranted = true)
+    else 存在待申请权限
+        Mgr->>Sys: launch(toRequest)
+        Sys-->>Mgr: onActivityResult(grantResults)
+        Mgr->>Eval: evaluate(requested, preGranted, grantResults, shouldShowRationale, appOpsCheck)
+        Eval-->>Mgr: PermissionResult (GRANTED / PARTIALLY_GRANTED / DENIED / PERMANENTLY_DENIED / DENIED_APP_OP / isCancelled)
+        Mgr-->>App: 回调结构化 PermissionResult
+        opt requiresSettingsRedirect == true
+            App->>Mgr: PermissionManager.openAppSettings(context)
+        end
+    end
+```
+
+---
+
+## 3. 代码结构说明
+
+```text
+RequestPermission/
+├── build.gradle.kts                             # 根工程 Gradle Kotlin DSL
+├── settings.gradle.kts                          # 模块与仓库配置 (google + mavenCentral)
+├── gradle/
+│   ├── libs.versions.toml                       # 集中式依赖与 SDK 版本目录
+│   └── wrapper/gradle-wrapper.properties        # Gradle 9.1.0 Wrapper
+└── app/
+    ├── build.gradle.kts                         # :app 模块配置 (minSdk 23 / targetSdk 36)
+    └── src/
+        ├── main/
+        │   ├── AndroidManifest.xml              # 含 maxSdkVersion、uses-feature、queries、exported、FileProvider
+        │   ├── res/
+        │   │   ├── layout/activity_main.xml     # 支持 Edge-to-Edge 与可滚动状态看板
+        │   │   ├── xml/file_paths.xml           # FileProvider 私有缓存路径配置
+        │   │   └── values/                      # DayNight 主题与字符串/尺寸资源
+        │   └── java/com/jack/
+        │       ├── compat/
+        │       │   ├── PermissionState.kt       # 5 态统一权限状态枚举
+        │       │   ├── PermissionResult.kt      # 结构化请求结果模型
+        │       │   ├── PermissionCompatResolver.kt # API 23~36+ 跨版本权限策略解析器
+        │       │   ├── AppOpsCompat.kt          # API 23-28 / 29-35 / 36+ 三代只读 AppOps 适配
+        │       │   ├── PermissionChecker.kt     # PackageManager + AppOps 双重检测器
+        │       │   ├── PermissionResultEvaluator.kt # 纯函数结果评估器（零崩溃 & 部分授权折叠）
+        │       │   └── PermissionManager.kt     # 基于 Activity Result API 的权限协调器
+        │       └── jurisdiction/
+        │           └── MainActivity.kt          # 示例页面：单/多权限、拍照、拨号、状态刷新
+        └── test/java/com/jack/compat/
+            ├── PermissionCompatResolverTest.kt  # API 23~37 权限映射单元测试
+            ├── PermissionResultEvaluatorTest.kt # 中断、部分授权、永久拒绝、AppOps 拦截单测
+            └── PermissionCheckerTest.kt         # 基于 FakePermissionProbe 的双重检测单测
+```
+
+---
+
+## 4. 核心兼容性设计与重构要点
+
+### 4.1 跨版本存储与媒体权限无感映射
+原项目在代码中硬编码 `WRITE_EXTERNAL_STORAGE`，在 Android 13+ 会直接被系统静默拒绝且不弹框。重构后 `PermissionCompatResolver` 自动按设备 API 映射：
+
+| 设备版本 | 自动解析后的运行时权限 | 行为说明 |
+| :--- | :--- | :--- |
+| **Android 6–9 (API 23–28)** | `WRITE_EXTERNAL_STORAGE` | 传统外部存储读写 |
+| **Android 10–12L (API 29–32)** | `READ_EXTERNAL_STORAGE` | 分区存储模式，写入公共媒体通过 `MediaStore` 无需写权限 |
+| **Android 13 (API 33)** | `READ_MEDIA_IMAGES` | 细粒度媒体权限，过滤不存在的 API 34 权限 |
+| **Android 14–16+ (API 34–36+)** | `READ_MEDIA_IMAGES` + `READ_MEDIA_VISUAL_USER_SELECTED` | 自动兼容“选择部分照片和视频”授权模式 |
+
+当 Android 14+ 用户选择“仅允许访问所选照片”时，`PermissionChecker` 与 `PermissionResultEvaluator` 会精准识别为 `PermissionState.PARTIALLY_GRANTED`（`hasUsableAccess == true`），不会误报为拒绝或永久拒绝。
+
+### 4.2 三代 `AppOpsManager` 只读双重校验
+原版 `AppOpsManagerCompat` 误用了面向 IPC 代理的 `noteProxyOp`，在 Android 11+ 会触发系统数据访问审计且存在异常风险。重构后的 `AppOpsCompat` 实现三代原生只读检测：
+- **API 36+ (Android 16+)**：`appOpsManager.checkOpNoThrow(op, uid, packageName, context.attributionTag)`
+- **API 29–35 (Android 10–15)**：`appOpsManager.unsafeCheckOpNoThrow(op, uid, packageName)`
+- **API 23–28 (Android 6–9)**：`appOpsManager.checkOpNoThrow(op, uid, packageName)`
+
+并在语义上正确处理 `MODE_ALLOWED` 与 `MODE_DEFAULT` 放行、仅将 `MODE_IGNORED` / `MODE_ERRORED` 归类为 `PermissionState.DENIED_APP_OP`。
+
+### 4.3 消除原版所有线上崩溃隐患
+- **中断回调越界崩溃**：原版 `grantResults[0]` 未判空；重构后由 `PermissionResultEvaluator` 显式标记 `isCancelled = true` 且零数组越界风险。
+- **未授权调用敏感能力闪退**：拍照（`CAMERA`）与直拨（`CALL_PHONE`）均纳入权限申请闭环；无蜂窝模块设备（如平板）自动降级到无需权限的 `ACTION_DIAL`。
+- **Android 7.0+ 拍照 `FileUriExposedException`**：采用 `ActivityResultContracts.TakePicture` + `FileProvider` 写入应用私有 `cacheDir/captures/`，免额外外部存储权限。
+- **Android 11+ 包可见性 & Android 12+ `exported` & Android 15/16 Edge-to-Edge**：已在 `AndroidManifest.xml` 与 `MainActivity` 中完整适配 `<queries>`、`<uses-feature android:required="false">`、`android:exported="true"` 以及 `enableEdgeToEdge()` + `WindowInsetsCompat`。
+
+---
+
+## 5. 快速接入示例（Kotlin）
+
+```kotlin
+class DemoActivity : AppCompatActivity() {
+
+    private lateinit var permissionManager: PermissionManager
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // 需在 onCreate 中初始化以注册 ActivityResultLauncher
+        permissionManager = PermissionManager(this)
     }
 
-
-    private void initView(){
-        findViewById(R.id.btn1).setOnClickListener(this);
-        findViewById(R.id.btn2).setOnClickListener(this);
-        findViewById(R.id.btn3).setOnClickListener(this);
-        findViewById(R.id.btn4).setOnClickListener(this);
-    }
-
-    @Override
-    public void onClick(View v) {
-        switch (v.getId()){
-            case R.id.btn1: //单个授权
-                //检查版本是否大于M 
-                if (Build.VERSION.SDK_INT &gt;= Build.VERSION_CODES.M) {
-                    if (ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
-                        ActivityCompat.requestPermissions(this,
-                                new String[]{Manifest.permission.CALL_PHONE},
-                                MY_PERMISSIONS_REQUEST_CALL_PHONE);
-                    }else {
-                        showToast("权限已申请");
-                    }
-                }
-                break;
-            case R.id.btn2://多个授权
-                mPermissionList.clear();
-                for (int i = 0; i &lt; permissions.length; i++) {
-                    if (ContextCompat.checkSelfPermission(MainActivity.this, permissions[i]) != PackageManager.PERMISSION_GRANTED) {
-                        mPermissionList.add(permissions[i]);
-                    }
-                }
-                if (mPermissionList.isEmpty()) {//未授予的权限为空，表示都授予了
-                    Toast.makeText(MainActivity.this,"已经授权",Toast.LENGTH_LONG).show();
-                } else {//请求权限方法
-                    String[] permissions = mPermissionList.toArray(new String[mPermissionList.size()]);//将List转为数组
-                    ActivityCompat.requestPermissions(MainActivity.this, permissions, MY_PERMISSIONS_REQUEST_CALL_CAMERA);
-                }
-                break;
-            case R.id.btn3:
-                Intent camera = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
-                startActivityForResult(camera, 1);
-                break;
-            case R.id.btn4:
-                Intent intent = new Intent(Intent.ACTION_CALL);
-                Uri data = Uri.parse("tel:" + "10086");
-                intent.setData(data);
-                startActivity(intent);
-                break;
-        }
-    }
-
-    @Override
-    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
-
-        if (requestCode == MY_PERMISSIONS_REQUEST_CALL_PHONE) {
-            if (grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                showToast("权限已申请");
-            } else {
-                showToast("权限已拒绝");
+    // 1. 申请单个权限
+    private fun requestCallPermission() {
+        permissionManager.request(Manifest.permission.CALL_PHONE) { result ->
+            when {
+                result.isAllGranted -> { /* 已授权，执行拨号 */ }
+                result.requiresSettingsRedirect -> PermissionManager.openAppSettings(this)
+                else -> { /* 普通拒绝，提示用户 */ }
             }
-        }else if (requestCode == MY_PERMISSIONS_REQUEST_CALL_CAMERA){
-                for (int i = 0; i &lt; grantResults.length; i++) {
-                    if (grantResults[i] != PackageManager.PERMISSION_GRANTED) {
-                        //判断是否勾选禁止后不再询问
-                        boolean showRequestPermission = ActivityCompat.shouldShowRequestPermissionRationale(MainActivity.this, permissions[i]);
-                        if (showRequestPermission) {
-                            showToast("权限未申请");
-                        }
-                    }
-                }
         }
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
     }
 
-    private void showToast(String string){
-        Toast.makeText(MainActivity.this,string,Toast.LENGTH_LONG).show();
+    // 2. 申请多个权限（自动适配 Android 6~16+ 媒体权限）
+    private fun requestCameraAndMedia() {
+        val permissions = listOf(
+            Manifest.permission.CAMERA,
+            Manifest.permission.WRITE_EXTERNAL_STORAGE, // 在 API 29+/33+/34+ 自动映射
+            Manifest.permission.CALL_PHONE,
+        )
+        permissionManager.request(permissions) { result ->
+            if (result.hasUsableAccess) {
+                // 包含完整授权与 Android 14+ 部分媒体授权
+            }
+        }
     }
 
-}</code></pre> 
-<p>前提一定要注意：AndroidManifest中：</p> 
-<pre><code class="language-html"> &lt;uses-permission android:name="android.permission.CALL_PHONE"/&gt;  //电话
-  &lt;uses-permission android:name="android.permission.CAMERA"/&gt;    //拍照
-  &lt;uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/&gt;     //sd卡</code></pre> 
-<p>此案例是自己全部用Java代码写的，项目危险权限少则推荐使用，多的话就自己封装或者借助第三方了。</p> 
-<p>权限申请有很多第三方封装好的库（工具类）可以实现，Github上一大把，后续博客将找几个好一点的来讲解一下。</p> 
+    // 3. 实时双重校验（PackageManager + AppOps）
+    private fun checkMediaState(): PermissionState =
+        PermissionChecker.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+}
+```
+
+---
+
+## 6. 编译与测试
+
+### 环境要求
+- JDK 17 或 JDK 21
+- Android SDK Platform 36 (`compileSdk = 36`)
+
+### 常用命令
+
+```bash
+# 运行全部跨版本兼容性单元测试
+./gradlew testDebugUnitTest
+
+# 构建 Debug 与 Release APK
+./gradlew assembleDebug assembleRelease
+
+# 运行 Android Lint 静态检查
+./gradlew lintDebug
+```

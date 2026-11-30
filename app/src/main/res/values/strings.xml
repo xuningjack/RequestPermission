@@ -1,3 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Android6.0权限</string>
+    <string name="app_name">RequestPermission</string>
+    <string name="title_permission_demo">动态权限兼容管理示例</string>
+    <string name="btn_request_single">申请单个权限（拨打电话）</string>
+    <string name="btn_request_multiple">申请多个权限（相机 + 媒体存储 + 电话）</string>
+    <string name="btn_take_photo">拍照（先校验相机权限）</string>
+    <string name="btn_make_call">拨打电话 10086（先校验电话权限）</string>
+    <string name="btn_open_settings">打开应用权限设置</string>
+    <string name="section_device_strategy">当前设备与权限策略</string>
+    <string name="section_permission_status">实时权限状态</string>
+    <string name="section_last_result">最近一次操作结果</string>
+    <string name="default_last_result">尚未执行权限申请或敏感操作</string>
+    <string name="dialog_settings_title">需要手动开启权限</string>
+    <string name="dialog_settings_positive">前往设置</string>
+    <string name="dialog_settings_negative">取消</string>
 </resources>
